@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Verify Document {{ reference_code }} | WIC{% endblock %}
+
+{% block content %}
+<div class="verify-shell">
+  <div class="wic-card verify-card">
+    <div class="verify-head">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="WIC Logo" class="doc-logo" />
+      <div>
+        <h2>Winzelle International College (WIC) Inc.</h2>
+        <p class="card-sub">Official Digital Clearance &amp; Enrollment Verification</p>
+      </div>
+    </div>
+
+    {% if record %}
+    <div class="verify-status-box">
+      <div>Reference Code: <strong>{{ record.verification_code }}</strong></div>
+      <span class="status-badge {% if record.enrollment_status == 'OFFICIALLY ENROLLED' %}status-enrolled{% else %}status-pending{% endif %}">
+        {{ record.enrollment_status }}
+      </span>
+    </div>
+
+    <div class="doc-meta-grid">
+      <div><strong>Student Name:</strong> {{ record.full_name }}</div>
+      <div><strong>Student ID No.:</strong> {{ record.student_no }}</div>
+      <div><strong>Program / Strand:</strong> {{ record.program_code }} ({{ record.year_level }})</div>
+      <div><strong>Section:</strong> {{ record.section_name }}</div>
+      <div><strong>Term:</strong> {{ record.term_name }}</div>
+      <div><strong>Confirmed At:</strong> {{ record.enrolled_at or 'Pending' }}</div>
+    </div>
+
+    <h3>8-Step Clearance Status</h3>
+    <table class="wic-table">
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>Signatory Office</th>
+          <th>Status</th>
+          <th>Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for st in steps %}
+        <tr>
+          <td>{{ st.step_number }}</td>
+          <td>{{ st.office_title }}</td>
+          <td>{{ st.status }}</td>
+          <td>{{ st.updated_at or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="alert-box alert-return">
+      No official WIC record matched verification reference <strong>{{ reference_code }}</strong>.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

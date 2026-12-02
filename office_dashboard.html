@@ -1,0 +1,498 @@
+{% extends "base.html" %}
+{% block title %}Adviser & Office Portal — {{ session.get("office_title") }} | WIC{% endblock %}
+
+{% block content %}
+<div class="portal-layout">
+  <aside class="side-nav" id="sideNav">
+    <div class="side-nav-title">{{ session.get("office_title") }}</div>
+    <a href="#sec-queue" class="side-link active">Clearance Review Queue</a>
+    <a href="#sec-roster" class="side-link">Section &amp; Enrollment Roster</a>
+    <a href="#sec-docs" class="side-link">Document Requests</a>
+  </aside>
+
+  <div class="portal-content">
+    {% if not is_active_term %}
+    <div class="archive-banner">
+      <strong>Archived Term ({{ term.name }}):</strong> Read-only view. Switch to the Active Term to review submissions, update CORs, or post tuition entries.
+    </div>
+    {% endif %}
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Students</div>
+        <div class="kpi-value">{{ kpis.total_students }}</div>
+        <div class="kpi-sub">SHS &amp; College</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Pending Reviews</div>
+        <div class="kpi-value">{{ kpis.pending_reviews }}</div>
+        <div class="kpi-sub">{{ session.get("office_title") }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ready for Enrollment</div>
+        <div class="kpi-value">{{ kpis.ready_enrollment }}</div>
+        <div class="kpi-sub">8/8 Steps Approved</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Officially Enrolled</div>
+        <div class="kpi-value">{{ kpis.officially_enrolled }}</div>
+        <div class="kpi-sub">Confirmed by Registrar/Admin</div>
+      </div>
+    </div>
+
+    <section id="sec-queue" class="wic-card">
+      <div class="card-header-row">
+        <div>
+          <h2>{{ session.get("office_title") }} — Clearance &amp; Student Queue</h2>
+          <p class="card-sub">Filter students, inspect uploaded requirements, issue remarks or holds, approve items, and edit COR/tuition.</p>
+        </div>
+      </div>
+
+      <form method="GET" action="{{ url_for('office.dashboard') }}" class="filter-bar">
+        <input type="hidden" name="term_id" value="{{ term.id }}" />
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Search Student ID or Name..." class="form-input" />
+        <select name="program" class="form-select">
+          <option value="">All Programs / Strands</option>
+          {% for p in programs %}
+          <option value="{{ p.code }}" {% if filters.program == p.code %}selected{% endif %}>{{ p.code }} ({{ p.level_group }})</option>
+          {% endfor %}
+        </select>
+        <select name="year_level" class="form-select">
+          <option value="">All Grade / Year Levels</option>
+          {% for yl in ['Grade 11', 'Grade 12', '1st Year', '2nd Year', '3rd Year', '4th Year'] %}
+          <option value="{{ yl }}" {% if filters.year_level == yl %}selected{% endif %}>{{ yl }}</option>
+          {% endfor %}
+        </select>
+        <select name="section" class="form-select">
+          <option value="">All Sections</option>
+          {% for sec in sections %}
+          <option value="{{ sec.name }}" {% if filters.section == sec.name %}selected{% endif %}>{{ sec.name }}</option>
+          {% endfor %}
+        </select>
+        <select name="status" class="form-select">
+          <option value="">All Step Statuses</option>
+          {% for st in ['Pending', 'Submitted / Under Review', 'Returned with Remarks', 'Clearance Hold', 'Approved', 'Locked'] %}
+          <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-maroon btn-sm">Apply Filters</button>
+        <a href="{{ url_for('office.dashboard', term_id=term.id) }}" class="btn btn-neutral btn-sm">Reset</a>
+      </form>
+
+      <form method="POST" action="{{ url_for('office.batch_approve') }}" id="batchApproveForm">
+        <input type="hidden" name="term_id" value="{{ term.id }}" />
+        <div class="batch-toolbar">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="selectAllBatch" /> Select All Eligible Rows
+          </label>
+          {% if is_active_term %}
+          <button type="submit" class="btn btn-gold btn-sm" data-confirm="Batch-approve all selected eligible student submissions?">
+            Batch Approve Selected
+          </button>
+          {% endif %}
+        </div>
+
+        <div class="table-responsive">
+          <table class="wic-table sticky-head">
+            <thead>
+              <tr>
+                <th class="col-check">Sel</th>
+                <th>Student</th>
+                <th>Program / Yr / Sec</th>
+                <th>Overall</th>
+                <th>Step Status</th>
+                <th>Student File &amp; Notes</th>
+                <th>Review / COR / Tuition Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% if students %}
+                {% for s in students %}
+                <tr>
+                  <td>
+                    {% if s.step_id and s.step_status in ('Pending', 'Submitted / Under Review', 'Returned with Remarks') %}
+                    <input type="checkbox" name="step_ids" value="{{ s.step_id }}" class="batch-row-chk" />
+                    {% endif %}
+                  </td>
+                  <td>
+                    <strong>{{ s.full_name }}</strong>
+                    <div class="muted-small">{{ s.username }}</div>
+                  </td>
+                  <td>
+                    <strong>{{ s.program_code }}</strong> · {{ s.year_level }}
+                    <div class="muted-small">Sec: {{ s.section_name }}</div>
+                  </td>
+                  <td>
+                    <strong>{{ s.approved_steps }}/8</strong>
+                    <div class="muted-small">{{ s.enrollment_status }}</div>
+                  </td>
+                  <td>
+                    <span class="status-badge s-{{ (s.step_status or 'locked')|lower|replace(' ', '-')|replace('/', '-') }}">
+                      {{ s.step_status or 'N/A' }}
+                    </span>
+                    {% if s.hold_reason %}
+                    <div class="tiny-danger">Hold: {{ s.hold_reason }}</div>
+                    {% endif %}
+                    {% if s.deficiency_tag %}
+                    <div class="tiny-warn">Tag: {{ s.deficiency_tag }}</div>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if s.student_file %}
+                    <button
+                      type="button"
+                      class="btn btn-neutral btn-xs"
+                      data-preview-url="{{ url_for('static', filename='uploads/' + s.student_file) }}"
+                      data-preview-name="{{ s.student_file_orig or s.student_file }}"
+                    >
+                      Preview File
+                    </button>
+                    {% else %}
+                    <span class="muted-small">No file yet</span>
+                    {% endif %}
+                    {% if s.student_notes %}
+                    <div class="muted-small">Note: {{ s.student_notes }}</div>
+                    {% endif %}
+                  </td>
+                  <td class="actions-cell">
+                    {% if s.step_id and is_active_term %}
+                    <button
+                      type="button"
+                      class="btn btn-maroon btn-xs"
+                      onclick="openReviewModal({{ s.step_id }}, '{{ s.full_name|e }}', '{{ s.step_status|e }}', '{{ (s.office_remarks or '')|e }}', '{{ (s.hold_reason or '')|e }}')"
+                    >
+                      Review Step
+                    </button>
+                    {% endif %}
+                    <button
+                      type="button"
+                      class="btn btn-gold-outline btn-xs"
+                      onclick='openCorModal({{ s.student_id }}, "{{ s.full_name|e }}", "{{ s.section_name|e }}", {{ cor_by_student.get(s.student_id, [])|tojson }})'
+                    >
+                      Edit COR
+                    </button>
+                    {% if office_key == 'cashier' and is_active_term %}
+                    <button
+                      type="button"
+                      class="btn btn-neutral btn-xs"
+                      onclick="openTuitionModal({{ s.student_id }}, '{{ s.full_name|e }}', {{ s.balance or 0 }})"
+                    >
+                      Tuition (Bal: {{ "{:,.0f}".format(s.balance or 0) }})
+                    </button>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              {% else %}
+                <tr><td colspan="7" class="empty-cell">No student records match your current filter.</td></tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+      </form>
+    </section>
+
+    <section id="sec-roster" class="wic-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Compact Section &amp; Enrollment Roster</h2>
+          <p class="card-sub">Full institutional visibility of student clearance counts and enrollment status.</p>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="wic-table">
+          <thead>
+            <tr>
+              <th>Student ID</th>
+              <th>Name</th>
+              <th>Program / Strand</th>
+              <th>Grade / Year</th>
+              <th>Section</th>
+              <th>Clearance</th>
+              <th>Enrollment Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in all_students %}
+            <tr>
+              <td><strong>{{ r.username }}</strong></td>
+              <td>{{ r.full_name }}</td>
+              <td>{{ r.program_code }}</td>
+              <td>{{ r.year_level }}</td>
+              <td>{{ r.section_name }}</td>
+              <td>{{ r.approved_steps }} / 8 Approved</td>
+              <td>
+                <span class="status-badge {% if r.enrollment_status == 'OFFICIALLY ENROLLED' %}status-enrolled{% elif r.enrollment_status == 'Ready for Enrollment' %}status-ready{% else %}status-pending{% endif %}">
+                  {{ r.enrollment_status }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-docs" class="wic-card">
+      <h2>Student Document Requests</h2>
+      <div class="table-responsive">
+        <table class="wic-table">
+          <thead>
+            <tr>
+              <th>Tracking Code</th>
+              <th>Student</th>
+              <th>Document</th>
+              <th>Copies</th>
+              <th>Purpose</th>
+              <th>Status</th>
+              <th>Update</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if doc_requests %}
+              {% for dr in doc_requests %}
+              <tr>
+                <td><strong>{{ dr.tracking_code }}</strong></td>
+                <td>{{ dr.full_name }} <div class="muted-small">{{ dr.username }} · {{ dr.section_name }}</div></td>
+                <td>{{ dr.document_type }}</td>
+                <td>{{ dr.copies }}</td>
+                <td>{{ dr.purpose }}</td>
+                <td><span class="status-badge s-{{ dr.status|lower|replace(' ', '-')|replace('/', '-') }}">{{ dr.status }}</span></td>
+                <td>
+                  {% if is_active_term %}
+                  <form method="POST" action="{{ url_for('office.update_document_request', req_id=dr.id) }}" class="inline-update-form">
+                    <select name="status" class="form-select-sm">
+                      {% for st in ['Pending', 'Processing', 'Ready for Release / Pickup', 'Completed', 'Returned / Remarks'] %}
+                      <option value="{{ st }}" {% if dr.status == st %}selected{% endif %}>{{ st }}</option>
+                      {% endfor %}
+                    </select>
+                    <input type="text" name="remarks" value="{{ dr.remarks or '' }}" placeholder="Release / remarks" class="form-input-sm" />
+                    <button type="submit" class="btn btn-maroon btn-xs">Save</button>
+                  </form>
+                  {% else %}
+                  <span>{{ dr.remarks or '-' }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="7" class="empty-cell">No document requests for this term.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="wic-modal-backdrop" id="reviewStepModal" aria-hidden="true">
+  <div class="wic-modal">
+    <div class="modal-head">
+      <h3 id="reviewModalTitle">Review Clearance Requirement</h3>
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+    </div>
+    <form method="POST" id="reviewStepForm" enctype="multipart/form-data">
+      <input type="hidden" name="term_id" value="{{ term.id }}" />
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Decision Action</label>
+          <select name="decision" id="reviewDecisionSelect" class="form-select" required>
+            <option value="approve">Approve Requirement &amp; Unlock Next Step</option>
+            <option value="return">Return with Remarks (Request Revision)</option>
+            <option value="hold">Place Clearance Hold (Lock Progression)</option>
+            <option value="resolve_hold">Lift / Resolve Existing Clearance Hold</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Deficiency / Return Tag (for Returned items)</label>
+          <select name="deficiency_tag" class="form-select">
+            <option value="">-- Select Deficiency Tag (Optional) --</option>
+            {% for tag in deficiency_tags %}
+            <option value="{{ tag }}">{{ tag }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Clearance Hold Reason (Required if placing a Hold)</label>
+          <input type="text" name="hold_reason" id="reviewHoldInput" class="form-input" placeholder="e.g., Unreturned lab equipment or unsettled balance" />
+        </div>
+        <div class="form-group">
+          <label>Office Remarks / Verification Notes</label>
+          <textarea name="office_remarks" id="reviewRemarksInput" rows="2" class="form-input" placeholder="Enter feedback or approval note..."></textarea>
+        </div>
+        <div class="form-group">
+          <label>Attach Office Verification File (Optional PDF/JPG/PNG)</label>
+          <input type="file" name="office_file" accept=".pdf,.jpg,.jpeg,.png" class="form-input-file" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-neutral btn-sm" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-maroon btn-sm">Submit Review</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="wic-modal-backdrop" id="corEditorModal" aria-hidden="true">
+  <div class="wic-modal modal-lg">
+    <div class="modal-head">
+      <h3 id="corModalTitle">Manage Certificate of Registration (COR)</h3>
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="existingCorList" class="cor-existing-box"></div>
+      <hr class="modal-hr" />
+      <h4>Add / Update Subject Row</h4>
+      <form method="POST" action="{{ url_for('office.save_cor_subject') }}" class="cor-edit-form">
+        <input type="hidden" name="term_id" value="{{ term.id }}" />
+        <input type="hidden" name="student_id" id="corStudentId" />
+        <input type="hidden" name="subject_id" id="corSubjectId" />
+        <div class="form-row-3">
+          <div class="form-group">
+            <label>Subject Code</label>
+            <input type="text" name="subject_code" id="corCode" class="form-input" placeholder="e.g., IS-404" required />
+          </div>
+          <div class="form-group">
+            <label>Subject Title</label>
+            <input type="text" name="subject_title" id="corTitle" class="form-input" placeholder="Subject Title" required />
+          </div>
+          <div class="form-group">
+            <label>Units</label>
+            <input type="number" step="0.5" name="units" id="corUnits" value="3.0" class="form-input" required />
+          </div>
+        </div>
+        <div class="form-row-3">
+          <div class="form-group">
+            <label>Section</label>
+            <input type="text" name="section_name" id="corSection" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label>Schedule / Room</label>
+            <input type="text" name="schedule_room" id="corSchedule" class="form-input" placeholder="MWF 1:00-2:00 / Rm 301" required />
+          </div>
+          <div class="form-group">
+            <label>Faculty</label>
+            <input type="text" name="faculty_name" id="corFaculty" class="form-input" placeholder="Instructor Name" required />
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-neutral btn-sm" data-close-modal>Close</button>
+          <button type="submit" class="btn btn-gold btn-sm">Save COR Subject</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="wic-modal-backdrop" id="tuitionModal" aria-hidden="true">
+  <div class="wic-modal">
+    <div class="modal-head">
+      <h3 id="tuitionModalTitle">Update Tuition Balance</h3>
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('office.update_tuition') }}">
+      <input type="hidden" name="term_id" value="{{ term.id }}" />
+      <input type="hidden" name="student_id" id="tuitionStudentId" />
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Transaction Type</label>
+          <select name="entry_type" class="form-select">
+            <option value="Payment">Payment (Reduces Balance)</option>
+            <option value="Assessment">Assessment / Fee Charge (Increases Balance)</option>
+            <option value="Scholarship">Scholarship / Grant Credit (Reduces Balance)</option>
+            <option value="Adjustment">Fee Adjustment / Discount (Reduces Balance)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Amount (PHP)</label>
+          <input type="number" step="0.01" min="0.01" name="amount" class="form-input" required />
+        </div>
+        <div class="form-group">
+          <label>Official Receipt / Reference No.</label>
+          <input type="text" name="reference_no" class="form-input" placeholder="e.g., OR-2026-0884" required />
+        </div>
+        <div class="form-group">
+          <label>Description / Notes</label>
+          <input type="text" name="description" class="form-input" placeholder="e.g., Midterm installment payment" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-neutral btn-sm" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-maroon btn-sm">Post Tuition Entry</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  document.getElementById("selectAllBatch")?.addEventListener("change", function (e) {
+    document.querySelectorAll(".batch-row-chk").forEach((chk) => {
+      chk.checked = e.target.checked;
+    });
+  });
+
+  function openReviewModal(stepId, studentName, currentStatus, remarks, holdReason) {
+    document.getElementById("reviewStepForm").action = "/office/clearance/review/" + stepId;
+    document.getElementById("reviewModalTitle").textContent = "Review Step — " + studentName + " (" + currentStatus + ")";
+    document.getElementById("reviewRemarksInput").value = remarks || "";
+    document.getElementById("reviewHoldInput").value = holdReason || "";
+    if (currentStatus === "Clearance Hold") {
+      document.getElementById("reviewDecisionSelect").value = "resolve_hold";
+    } else {
+      document.getElementById("reviewDecisionSelect").value = "approve";
+    }
+    window.WICPortal.openModal("reviewStepModal");
+  }
+
+  function openCorModal(studentId, studentName, defaultSection, subjects) {
+    document.getElementById("corModalTitle").textContent = "COR Subjects — " + studentName;
+    document.getElementById("corStudentId").value = studentId;
+    document.getElementById("corSubjectId").value = "";
+    document.getElementById("corCode").value = "";
+    document.getElementById("corTitle").value = "";
+    document.getElementById("corUnits").value = "3.0";
+    document.getElementById("corSection").value = defaultSection;
+    document.getElementById("corSchedule").value = "";
+    document.getElementById("corFaculty").value = "";
+
+    const box = document.getElementById("existingCorList");
+    if (!subjects || subjects.length === 0) {
+      box.innerHTML = "<p class='muted-small'>No COR subjects assigned yet for this term.</p>";
+    } else {
+      let html = "<table class='wic-table compact'><thead><tr><th>Code</th><th>Title</th><th>Units</th><th>Schedule/Room</th><th>Faculty</th><th>Action</th></tr></thead><tbody>";
+      subjects.forEach((sub) => {
+        const jsonStr = JSON.stringify(sub).replace(/"/g, "&quot;");
+        html += `<tr>
+          <td><strong>${sub.subject_code}</strong></td>
+          <td>${sub.subject_title}</td>
+          <td>${sub.units}</td>
+          <td>${sub.schedule_room}</td>
+          <td>${sub.faculty_name}</td>
+          <td><button type="button" class="btn btn-neutral btn-xs" onclick="fillCorEdit(JSON.parse(this.dataset.sub))" data-sub="${jsonStr}">Edit</button></td>
+        </tr>`;
+      });
+      html += "</tbody></table>";
+      box.innerHTML = html;
+    }
+    window.WICPortal.openModal("corEditorModal");
+  }
+
+  function fillCorEdit(sub) {
+    document.getElementById("corSubjectId").value = sub.id;
+    document.getElementById("corCode").value = sub.subject_code;
+    document.getElementById("corTitle").value = sub.subject_title;
+    document.getElementById("corUnits").value = sub.units;
+    document.getElementById("corSection").value = sub.section_name;
+    document.getElementById("corSchedule").value = sub.schedule_room;
+    document.getElementById("corFaculty").value = sub.faculty_name;
+  }
+
+  function openTuitionModal(studentId, studentName, currentBalance) {
+    document.getElementById("tuitionModalTitle").textContent = "Tuition Ledger — " + studentName + " (Bal: PHP " + Number(currentBalance).toFixed(2) + ")";
+    document.getElementById("tuitionStudentId").value = studentId;
+    window.WICPortal.openModal("tuitionModal");
+  }
+</script>
+{% endblock %}

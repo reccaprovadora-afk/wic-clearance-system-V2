@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+{% block title %}Student Portal — {{ student.full_name }} | WIC{% endblock %}
+
+{% block content %}
+<div class="portal-layout">
+  <aside class="side-nav" id="sideNav">
+    <div class="side-nav-title">Student Navigation</div>
+    <a href="#sec-clearance" class="side-link active">8-Step Clearance</a>
+    <a href="#sec-cor" class="side-link">Certificate of Registration</a>
+    <a href="#sec-tuition" class="side-link">Tuition &amp; Ledger</a>
+    <a href="#sec-documents" class="side-link">Document Requests</a>
+    <div class="side-divider"></div>
+    <a href="{{ url_for('student.print_cor', term_id=term.id) }}" target="_blank" class="side-link">Print COR / PDF</a>
+    <a href="{{ url_for('student.print_clearance', term_id=term.id) }}" target="_blank" class="side-link">Print Clearance / Status</a>
+  </aside>
+
+  <div class="portal-content">
+    {% if not is_active_term %}
+    <div class="archive-banner">
+      <strong>Archived Term View ({{ term.name }}):</strong> Records are read-only for historical reference. Switch to the Active Term in the top bar to submit new requirements or requests.
+    </div>
+    {% endif %}
+
+    <div class="student-hero-grid">
+      <div class="wic-id-card">
+        <div class="id-card-top">
+          <img src="{{ url_for('static', filename='logo.jpg') }}" alt="WIC Crest" class="id-crest" />
+          <div>
+            <div class="id-school">WINZELLE INTERNATIONAL COLLEGE INC.</div>
+            <div class="id-caption">OFFICIAL STUDENT PROFILE</div>
+          </div>
+        </div>
+        <div class="id-card-body">
+          <div class="id-avatar">{{ student.full_name.split()[0][0] }}{{ student.full_name.split()[-1][0] }}</div>
+          <div class="id-meta">
+            <h2 class="id-name">{{ student.full_name }}</h2>
+            <div class="id-row"><span>ID No.:</span> <strong>{{ student.username }}</strong></div>
+            <div class="id-row"><span>Program / Strand:</span> <strong>{{ enrollment.program_code }}</strong> ({{ enrollment.year_level }})</div>
+            <div class="id-row"><span>Section:</span> <strong>{{ enrollment.section_name }}</strong></div>
+            <div class="id-row"><span>Term:</span> <span>{{ term.name }}</span></div>
+          </div>
+        </div>
+        <div class="id-card-footer">
+          {% if enrollment.enrollment_status == 'OFFICIALLY ENROLLED' %}
+            <span class="status-badge status-enrolled">OFFICIALLY ENROLLED</span>
+          {% elif enrollment.enrollment_status == 'Ready for Enrollment' %}
+            <span class="status-badge status-ready">Ready for Enrollment</span>
+          {% else %}
+            <span class="status-badge status-pending">{{ enrollment.enrollment_status }}</span>
+          {% endif %}
+          <span class="ver-code">Ref: {{ enrollment.verification_code }}</span>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Clearance Progress</div>
+          <div class="kpi-value">{{ approved_count }} / 8</div>
+          <div class="kpi-sub">Sequential Signatories</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tuition Balance</div>
+          <div class="kpi-value">PHP {{ "{:,.2f}".format(tuition.balance if tuition else 0) }}</div>
+          <div class="kpi-sub">{{ tuition.status if tuition else 'N/A' }}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active Doc Requests</div>
+          <div class="kpi-value">{{ active_req_count }}</div>
+          <div class="kpi-sub">Registrar &amp; Admin Queue</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Enrollment Status</div>
+          <div class="kpi-value kpi-status-text">
+            {% if enrollment.enrollment_status == 'OFFICIALLY ENROLLED' %}
+              OFFICIALLY ENROLLED
+            {% else %}
+              {{ enrollment.enrollment_status }}
+            {% endif %}
+          </div>
+          <div class="kpi-sub">
+            {% if enrollment.enrolled_at %}Confirmed {{ enrollment.enrolled_at }}{% else %}Awaiting completion{% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% if enrollment.enrollment_status == 'OFFICIALLY ENROLLED' %}
+    <div class="enrolled-banner">
+      <div>
+        <h3>STATUS: OFFICIALLY ENROLLED</h3>
+        <p>Verified and approved by <strong>{{ enrollment.enrolled_by or 'Office of the Registrar' }}</strong> on <strong>{{ enrollment.enrolled_at }}</strong>. Verification Reference: <strong>{{ enrollment.verification_code }}</strong>.</p>
+      </div>
+      <div class="banner-actions">
+        <a href="{{ url_for('student.print_clearance', term_id=term.id) }}" target="_blank" class="btn btn-gold">Print Enrollment / Clearance</a>
+        <a href="{{ url_for('student.print_cor', term_id=term.id) }}" target="_blank" class="btn btn-maroon">Print COR</a>
+      </div>
+    </div>
+    {% endif %}
+
+    <section id="sec-clearance" class="wic-card">
+      <div class="card-header-row">
+        <div>
+          <h2>8-Step Digital Clearance Tracker</h2>
+          <p class="card-sub">Complete each office step sequentially from Step 1 to Step 8. Allowed files: PDF, JPG, JPEG, PNG (max 5 MB).</p>
+        </div>
+        <div class="header-actions">
+          {% if is_active_term and steps and steps[0].status == 'Locked' %}
+          <form method="POST" action="{{ url_for('student.initiate_clearance') }}">
+            <button type="submit" class="btn btn-gold btn-sm">Initiate Clearance</button>
+          </form>
+          {% endif %}
+          <a href="{{ url_for('student.print_clearance', term_id=term.id) }}" target="_blank" class="btn btn-maroon-outline btn-sm">Print Clearance Summary</a>
+        </div>
+      </div>
+
+      <div class="readiness-box">
+        <strong>Pre-Submission Readiness Checklist:</strong>
+        <label><input type="checkbox" class="ready-chk" /> File is clear, legible, and saved as PDF, JPG, JPEG, or PNG (&le; 5 MB)</label>
+        <label><input type="checkbox" class="ready-chk" /> Required signatures, official receipt numbers, or student details are visible</label>
+        <label><input type="checkbox" class="ready-chk" /> Any prior office remarks or hold items have been addressed</label>
+      </div>
+
+      <div class="stepper-strip">
+        {% for st in steps %}
+        <div class="stepper-node step-status-{{ st.status|lower|replace(' ', '-')|replace('/', '-') }}">
+          <div class="stepper-num">{{ st.step_number }}</div>
+          <div class="stepper-title">{{ st.office_title }}</div>
+          <span class="badge-mini">{{ st.status }}</span>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="steps-accordion">
+        {% for st in steps %}
+        {% set meta = step_meta.get(st.step_number, {}) %}
+        <div class="step-detail-card status-border-{{ st.status|lower|replace(' ', '-')|replace('/', '-') }}">
+          <div class="step-detail-head">
+            <div>
+              <span class="step-pill">Step {{ st.step_number }} of 8</span>
+              <strong>{{ st.office_title }}</strong>
+              <span class="role-tag">{{ meta.get('role_group', 'Office') }}</span>
+            </div>
+            <div class="step-right-meta">
+              <span class="status-badge s-{{ st.status|lower|replace(' ', '-')|replace('/', '-') }}">{{ st.status }}</span>
+              {% if st.updated_at %}
+              <span class="ts-text">Updated: {{ st.updated_at }}</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="step-instructions">
+            <div><strong>Requirement Guide:</strong> {{ meta.get('instructions', '') }}</div>
+            <div class="sample-form-note"><strong>Checklist / Sample Form:</strong> {{ meta.get('sample_form', '') }}</div>
+          </div>
+
+          {% if st.status == 'Clearance Hold' and st.hold_reason %}
+          <div class="alert-box alert-hold">
+            <strong>Clearance Hold Reason:</strong> {{ st.hold_reason }}
+          </div>
+          {% endif %}
+
+          {% if st.office_remarks or st.deficiency_tag %}
+          <div class="alert-box {% if st.status == 'Returned with Remarks' %}alert-return{% else %}alert-info{% endif %}">
+            {% if st.deficiency_tag %}
+            <div><strong>Deficiency Tag:</strong> <span class="tag-pill">{{ st.deficiency_tag }}</span></div>
+            {% endif %}
+            {% if st.office_remarks %}
+            <div><strong>Office Remarks:</strong> {{ st.office_remarks }} {% if st.reviewed_by %}<em>— {{ st.reviewed_by }}</em>{% endif %}</div>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          <div class="step-files-row">
+            {% if st.student_file %}
+            <button
+              type="button"
+              class="btn btn-neutral btn-xs"
+              data-preview-url="{{ url_for('static', filename='uploads/' + st.student_file) }}"
+              data-preview-name="{{ st.student_file_orig or st.student_file }}"
+            >
+              Preview Uploaded File ({{ st.student_file_orig or st.student_file }})
+            </button>
+            {% endif %}
+            {% if st.office_file %}
+            <button
+              type="button"
+              class="btn btn-gold-outline btn-xs"
+              data-preview-url="{{ url_for('static', filename='uploads/' + st.office_file) }}"
+              data-preview-name="{{ st.office_file_orig or st.office_file }}"
+            >
+              Preview Office Attachment ({{ st.office_file_orig or st.office_file }})
+            </button>
+            {% endif %}
+          </div>
+
+          {% if is_active_term and st.status in ('Pending', 'Returned with Remarks', 'Submitted / Under Review') %}
+          <form method="POST" action="{{ url_for('student.submit_clearance_step', step_id=st.id) }}" enctype="multipart/form-data" class="submit-step-form">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label>Upload Requirement (PDF, JPG, JPEG, PNG)</label>
+                <input type="file" name="requirement_file" accept=".pdf,.jpg,.jpeg,.png" class="form-input-file" required />
+              </div>
+              <div class="form-group">
+                <label>Submission Notes / Reference Details</label>
+                <input type="text" name="student_notes" class="form-input" value="{{ st.student_notes or '' }}" placeholder="e.g., OR #102948 or signed slip attached" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-maroon btn-sm">
+              {% if st.status == 'Returned with Remarks' %}Resubmit Requirement{% else %}Submit Requirement{% endif %}
+            </button>
+          </form>
+          {% elif st.status == 'Locked' %}
+          <div class="locked-note">Locked until Step {{ st.step_number - 1 }} is Approved.</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section id="sec-cor" class="wic-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Certificate of Registration (COR)</h2>
+          <p class="card-sub">Enrolled subjects, units, schedule/room, and assigned faculty for <strong>{{ term.name }}</strong>.</p>
+        </div>
+        <a href="{{ url_for('student.print_cor', term_id=term.id) }}" target="_blank" class="btn btn-gold btn-sm">Print / Save COR as PDF</a>
+      </div>
+
+      <div class="table-responsive">
+        <table class="wic-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Subject Title</th>
+              <th>Units</th>
+              <th>Section</th>
+              <th>Schedule / Room</th>
+              <th>Faculty</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if cor_subjects %}
+              {% for subj in cor_subjects %}
+              <tr>
+                <td><strong>{{ subj.subject_code }}</strong></td>
+                <td>{{ subj.subject_title }}</td>
+                <td>{{ "{:.1f}".format(subj.units) }}</td>
+                <td>{{ subj.section_name }}</td>
+                <td>{{ subj.schedule_room }}</td>
+                <td>{{ subj.faculty_name }}</td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="6" class="empty-cell">No COR subjects recorded for this term yet.</td></tr>
+            {% endif %}
+          </tbody>
+          {% if cor_subjects %}
+          <tfoot>
+            <tr>
+              <td colspan="2" class="text-right"><strong>Total Enrolled Units:</strong></td>
+              <td colspan="4"><strong>{{ "{:.1f}".format(total_units) }} Units</strong></td>
+            </tr>
+          </tfoot>
+          {% endif %}
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-tuition" class="wic-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Tuition Fee Balance &amp; Ledger</h2>
+          <p class="card-sub">Updated directly by the Cashier or System Administrator.</p>
+        </div>
+        <span class="status-badge {% if tuition and tuition.balance <= 0 %}status-enrolled{% else %}status-pending{% endif %}">
+          {{ tuition.status if tuition else 'Unpaid' }}
+        </span>
+      </div>
+
+      <div class="tuition-summary-strip">
+        <div class="tuition-box">
+          <span>Total Assessment</span>
+          <strong>PHP {{ "{:,.2f}".format(tuition.total_assessment if tuition else 0) }}</strong>
+        </div>
+        <div class="tuition-box">
+          <span>Payments / Credits</span>
+          <strong>PHP {{ "{:,.2f}".format(tuition.total_paid if tuition else 0) }}</strong>
+        </div>
+        <div class="tuition-box highlight-bal">
+          <span>Remaining Balance</span>
+          <strong>PHP {{ "{:,.2f}".format(tuition.balance if tuition else 0) }}</strong>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="wic-table">
+          <thead>
+            <tr>
+              <th>Date / Time</th>
+              <th>Type</th>
+              <th>Reference No.</th>
+              <th>Description</th>
+              <th>Amount (PHP)</th>
+              <th>Recorded By</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if ledger %}
+              {% for item in ledger %}
+              <tr>
+                <td>{{ item.created_at }}</td>
+                <td><span class="badge-mini">{{ item.entry_type }}</span></td>
+                <td><strong>{{ item.reference_no }}</strong></td>
+                <td>{{ item.description }}</td>
+                <td>{{ "{:,.2f}".format(item.amount) }}</td>
+                <td>{{ item.recorded_by }}</td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="6" class="empty-cell">No ledger transactions found.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-documents" class="wic-card">
+      <div class="card-header-row">
+        <div>
+          <h2>School Document Requests</h2>
+          <p class="card-sub">Request official credentials and track processing or release status.</p>
+        </div>
+      </div>
+
+      {% if is_active_term %}
+      <form method="POST" action="{{ url_for('student.request_document') }}" class="doc-request-form">
+        <div class="form-row-3">
+          <div class="form-group">
+            <label>Document Type</label>
+            <select name="document_type" class="form-select" required>
+              <option value="Certificate of Grades">Certificate of Grades</option>
+              <option value="Good Moral Character">Good Moral Character</option>
+              <option value="Certificate of Enrollment">Certificate of Enrollment</option>
+              <option value="Transcript of Records">Transcript of Records</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Copies</label>
+            <input type="number" name="copies" min="1" max="10" value="1" class="form-input" required />
+          </div>
+          <div class="form-group">
+            <label>Purpose / Notes</label>
+            <input type="text" name="purpose" class="form-input" placeholder="e.g., Scholarship, Employment, Transfer" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-maroon btn-sm">Submit Document Request</button>
+      </form>
+      {% endif %}
+
+      <div class="table-responsive">
+        <table class="wic-table">
+          <thead>
+            <tr>
+              <th>Tracking Code</th>
+              <th>Document</th>
+              <th>Copies</th>
+              <th>Purpose</th>
+              <th>Status</th>
+              <th>Release / Office Remarks</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if doc_requests %}
+              {% for req in doc_requests %}
+              <tr>
+                <td><strong>{{ req.tracking_code }}</strong></td>
+                <td>{{ req.document_type }}</td>
+                <td>{{ req.copies }}</td>
+                <td>{{ req.purpose }}</td>
+                <td><span class="status-badge s-{{ req.status|lower|replace(' ', '-')|replace('/', '-') }}">{{ req.status }}</span></td>
+                <td>{{ req.remarks or 'Awaiting processing' }}</td>
+                <td>{{ req.updated_at }}</td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="7" class="empty-cell">No document requests submitted yet.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

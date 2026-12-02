@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Official Clearance &amp; Enrollment Summary — {{ student.full_name }} | WIC</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body class="print-page">
+  <div class="print-toolbar no-print">
+    <button type="button" class="btn btn-gold btn-sm" onclick="window.print()">Print / Save as PDF</button>
+    <button type="button" class="btn btn-neutral btn-sm" onclick="window.close()">Close</button>
+  </div>
+
+  <div class="doc-sheet">
+    <div class="doc-header">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="WIC Logo" class="doc-logo" />
+      <div class="doc-school-info">
+        <h1>WINZELLE INTERNATIONAL COLLEGE (WIC) INC.</h1>
+        <p>Digital Clearance &amp; Enrollment Verification Record</p>
+        <h2>STUDENT CLEARANCE &amp; ENROLLMENT SUMMARY</h2>
+      </div>
+      <div class="doc-qr-box">
+        <div id="qrcodeCanvas"></div>
+        <div class="qr-ref">{{ enrollment.verification_code }}</div>
+      </div>
+    </div>
+
+    <div class="doc-meta-grid">
+      <div><strong>Student Name:</strong> {{ student.full_name }}</div>
+      <div><strong>Student ID No.:</strong> {{ student.username }}</div>
+      <div><strong>Program / Strand:</strong> {{ enrollment.program_code }} ({{ enrollment.year_level }})</div>
+      <div><strong>Section:</strong> {{ enrollment.section_name }}</div>
+      <div><strong>Academic Term:</strong> {{ term.name }}</div>
+      <div><strong>Status:</strong> <strong>{{ enrollment.enrollment_status }}</strong></div>
+      <div><strong>Confirmed By:</strong> {{ enrollment.enrolled_by or 'Pending Final Registrar/Admin Approval' }}</div>
+      <div><strong>Date Confirmed:</strong> {{ enrollment.enrolled_at or 'N/A' }}</div>
+    </div>
+
+    <table class="doc-table">
+      <thead>
+        <tr>
+          <th>Step</th>
+          <th>Clearance Office / Signatory</th>
+          <th>Status</th>
+          <th>Reviewer / Remarks</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for st in steps %}
+        <tr>
+          <td>{{ st.step_number }}</td>
+          <td><strong>{{ st.office_title }}</strong></td>
+          <td>{{ st.status }}</td>
+          <td>{{ st.office_remarks or st.hold_reason or '-' }} {% if st.reviewed_by %}({{ st.reviewed_by }}){% endif %}</td>
+          <td>{{ st.updated_at or '-' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="doc-footer-note">
+      <p>Verification Reference: <strong>{{ enrollment.verification_code }}</strong> | Generated: {{ generated_at }}</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const verifyUrl = window.location.origin + "/verify/{{ enrollment.verification_code }}";
+      const el = document.getElementById("qrcodeCanvas");
+      if (el && typeof QRCode !== "undefined") {
+        new QRCode(el, { text: verifyUrl, width: 84, height: 84 });
+      }
+    })();
+  </script>
+</body>
+</html>

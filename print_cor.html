@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Certificate of Registration — {{ student.full_name }} | WIC</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body class="print-page">
+  <div class="print-toolbar no-print">
+    <button type="button" class="btn btn-gold btn-sm" onclick="window.print()">Print / Save as PDF</button>
+    <button type="button" class="btn btn-neutral btn-sm" onclick="window.close()">Close</button>
+  </div>
+
+  <div class="doc-sheet">
+    <div class="doc-header">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="WIC Logo" class="doc-logo" />
+      <div class="doc-school-info">
+        <h1>WINZELLE INTERNATIONAL COLLEGE (WIC) INC.</h1>
+        <p>Office of the Registrar &amp; Student Records</p>
+        <h2>CERTIFICATE OF REGISTRATION (COR)</h2>
+      </div>
+      <div class="doc-qr-box">
+        <div id="qrcodeCanvas"></div>
+        <div class="qr-ref">{{ enrollment.verification_code }}</div>
+      </div>
+    </div>
+
+    <div class="doc-meta-grid">
+      <div><strong>Student Name:</strong> {{ student.full_name }}</div>
+      <div><strong>Student ID No.:</strong> {{ student.username }}</div>
+      <div><strong>Program / Strand:</strong> {{ enrollment.program_code }}</div>
+      <div><strong>Grade / Year Level:</strong> {{ enrollment.year_level }}</div>
+      <div><strong>Section:</strong> {{ enrollment.section_name }}</div>
+      <div><strong>Academic Term:</strong> {{ term.name }}</div>
+      <div><strong>Enrollment Status:</strong> <strong>{{ enrollment.enrollment_status }}</strong></div>
+      <div><strong>Generated On:</strong> {{ generated_at }}</div>
+    </div>
+
+    <table class="doc-table">
+      <thead>
+        <tr>
+          <th>Subject Code</th>
+          <th>Subject Title</th>
+          <th>Units</th>
+          <th>Section</th>
+          <th>Schedule / Room</th>
+          <th>Faculty</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for subj in subjects %}
+        <tr>
+          <td><strong>{{ subj.subject_code }}</strong></td>
+          <td>{{ subj.subject_title }}</td>
+          <td>{{ "{:.1f}".format(subj.units) }}</td>
+          <td>{{ subj.section_name }}</td>
+          <td>{{ subj.schedule_room }}</td>
+          <td>{{ subj.faculty_name }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="2" class="text-right"><strong>Total Units:</strong></td>
+          <td colspan="4"><strong>{{ "{:.1f}".format(total_units) }}</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div class="doc-footer-note">
+      <p>Verification Reference: <strong>{{ enrollment.verification_code }}</strong> — Scan QR or visit <code>/verify/{{ enrollment.verification_code }}</code> to verify authenticity.</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const verifyUrl = window.location.origin + "/verify/{{ enrollment.verification_code }}";
+      const el = document.getElementById("qrcodeCanvas");
+      if (el && typeof QRCode !== "undefined") {
+        new QRCode(el, { text: verifyUrl, width: 84, height: 84 });
+      }
+    })();
+  </script>
+</body>
+</html>

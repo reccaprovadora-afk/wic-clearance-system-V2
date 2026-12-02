@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}WIC Portal Login — Winzelle International College Inc.{% endblock %}
+
+{% block content %}
+<div class="login-shell">
+  <div class="login-card">
+    <div class="login-brand-header">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="Winzelle International College Crest" class="login-logo" />
+      <div class="login-school-name">WINZELLE INTERNATIONAL COLLEGE (WIC) INC.</div>
+      <p class="login-system-sub">Web-Based Digital Clearance &amp; Documents Request Management System</p>
+    </div>
+
+    <div class="portal-tabs" role="tablist">
+      <button type="button" class="portal-tab {% if active_tab == 'student' %}active{% endif %}" data-portal-tab="student">
+        Student Portal
+        <small>SHS &amp; College</small>
+      </button>
+      <button type="button" class="portal-tab {% if active_tab == 'office' %}active{% endif %}" data-portal-tab="office">
+        Adviser &amp; Office
+        <small>Teachers &amp; Offices</small>
+      </button>
+      <button type="button" class="portal-tab {% if active_tab == 'admin' %}active{% endif %}" data-portal-tab="admin">
+        Admin &amp; Registrar
+        <small>System &amp; Registrar</small>
+      </button>
+    </div>
+
+    <form method="POST" action="{{ url_for('auth.login') }}" class="login-form" id="loginForm">
+      <input type="hidden" name="portal_type" id="portalTypeInput" value="{{ active_tab or 'student' }}" />
+
+      <div class="form-group">
+        <label for="usernameInput" id="usernameLabel">
+          {% if active_tab == 'student' %}Student ID Number{% else %}Staff Username{% endif %}
+        </label>
+        <input
+          type="text"
+          id="usernameInput"
+          name="username"
+          class="form-input"
+          placeholder="{% if active_tab == 'student' %}e.g., 2023-00101 or 2025-11001{% else %}e.g., cashier, registrar, admin{% endif %}"
+          required
+          autofocus
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="passwordInput">Password</label>
+        <input
+          type="password"
+          id="passwordInput"
+          name="password"
+          class="form-input"
+          placeholder="Enter your password"
+          required
+        />
+      </div>
+
+      <button type="submit" class="btn btn-maroon btn-block">Sign In to Portal</button>
+    </form>
+
+    <div class="login-help-box">
+      <p><strong>Student Access Policy:</strong> Student accounts and credentials are created exclusively by the System Administrator. Self-registration is disabled.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  (function () {
+    const tabs = document.querySelectorAll("[data-portal-tab]");
+    const portalInput = document.getElementById("portalTypeInput");
+    const labelEl = document.getElementById("usernameLabel");
+    const userInput = document.getElementById("usernameInput");
+
+    const meta = {
+      student: {
+        label: "Student ID Number",
+        placeholder: "e.g., 2023-00101 (College) or 2025-11001 (SHS)"
+      },
+      office: {
+        label: "Adviser / Office Username",
+        placeholder: "e.g., cashier, adviser.bsis, library, academic"
+      },
+      admin: {
+        label: "Registrar / Admin Username",
+        placeholder: "e.g., registrar or admin"
+      }
+    };
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const key = tab.getAttribute("data-portal-tab");
+        tabs.forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        portalInput.value = key;
+        if (meta[key]) {
+          labelEl.textContent = meta[key].label;
+          userInput.placeholder = meta[key].placeholder;
+        }
+      });
+    });
+  })();
+</script>
+{% endblock %}

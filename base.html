@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}WIC Digital Clearance & Documents System{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="wic-body">
+  {% if session.get("user_id") %}
+  <header class="wic-topbar no-print">
+    <div class="topbar-left">
+      <button type="button" class="icon-btn mobile-only" id="drawerToggleBtn" aria-label="Toggle Menu">&#9776;</button>
+      <a href="{{ url_for('auth.portal_redirect') }}" class="brand-link">
+        <img src="{{ url_for('static', filename='logo.jpg') }}" alt="WIC Logo" class="brand-logo" />
+        <div class="brand-text">
+          <span class="brand-title">Winzelle International College Inc.</span>
+          <span class="brand-sub">Digital Clearance &amp; Documents Portal</span>
+        </div>
+      </a>
+    </div>
+
+    <div class="topbar-center">
+      {% if all_terms and term is defined and term %}
+      <form method="GET" action="{{ request.path }}" class="term-switcher">
+        <label for="globalTermSelect" class="term-label">Term:</label>
+        <select id="globalTermSelect" name="term_id" class="form-select-sm" onchange="this.form.submit()">
+          {% for t in all_terms %}
+          <option value="{{ t.id }}" {% if t.id == term.id %}selected{% endif %}>{{ t.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="topbar-right">
+      <div class="notif-wrapper">
+        <button type="button" class="icon-btn notif-btn" id="notifToggleBtn" aria-label="Notifications">
+          &#128276;
+          {% if unread_notifications > 0 %}
+          <span class="notif-badge" id="notifUnreadCount">{{ unread_notifications }}</span>
+          {% endif %}
+        </button>
+        <div class="notif-dropdown" id="notifDropdown">
+          <div class="notif-header">
+            <strong>Notifications</strong>
+            <button type="button" class="link-btn" id="markAllReadBtn">Mark all read</button>
+          </div>
+          <div class="notif-body">
+            {% if notifications_list %}
+              {% for n in notifications_list %}
+              <div class="notif-item cat-{{ n.category }} {% if n.is_read == 0 %}unread{% endif %}">
+                <div class="notif-title">{{ n.title }}</div>
+                <div class="notif-msg">{{ n.message }}</div>
+                <div class="notif-time">{{ n.created_at }}</div>
+              </div>
+              {% endfor %}
+            {% else %}
+              <div class="empty-inline">No recent notifications.</div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="user-chip">
+        <span class="user-name">{{ session.get("full_name") }}</span>
+        <span class="role-pill">{{ session.get("role")|upper }}</span>
+      </div>
+
+      <form method="POST" action="{{ url_for('auth.logout') }}" class="inline-form" data-confirm="Log out of your current WIC Portal session?">
+        <button type="submit" class="btn btn-gold-outline btn-sm">Logout</button>
+      </form>
+    </div>
+  </header>
+  {% endif %}
+
+  <div class="flash-container no-print">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, msg in messages %}
+        <div class="flash-toast toast-{{ category }}" role="alert">
+          <span>{{ msg }}</span>
+          <button type="button" class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+        </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+  </div>
+
+  <main class="wic-main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Shared File Preview Modal -->
+  <div class="wic-modal-backdrop no-print" id="filePreviewModal" aria-hidden="true">
+    <div class="wic-modal modal-lg">
+      <div class="modal-head">
+        <h3 id="previewModalTitle">Document Preview</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body" id="previewModalBody"></div>
+      <div class="modal-foot">
+        <a id="previewDownloadLink" href="#" download class="btn btn-maroon btn-sm">Download File</a>
+        <button type="button" class="btn btn-neutral btn-sm" data-close-modal>Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Action Confirmation Modal -->
+  <div class="wic-modal-backdrop no-print" id="confirmActionModal" aria-hidden="true">
+    <div class="wic-modal modal-sm">
+      <div class="modal-head">
+        <h3>Confirm Action</h3>
+        <button type="button" class="modal-close" data-close-modal>&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmActionMessage">Are you sure you want to proceed?</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-neutral btn-sm" data-close-modal>Cancel</button>
+        <button type="button" class="btn btn-gold btn-sm" id="confirmActionProceedBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

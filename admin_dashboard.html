@@ -1,0 +1,527 @@
+{% extends "base.html" %}
+{% block title %}Admin & Registrar Portal | WIC{% endblock %}
+
+{% block content %}
+<div class="portal-layout">
+  <aside class="side-nav" id="sideNav">
+    <div class="side-nav-title">{{ session.get("role")|upper }} Controls</div>
+    <a href="#sec-enrollment" class="side-link active">Enrollment &amp; Students</a>
+    <a href="#sec-bottleneck" class="side-link">8-Step Bottleneck</a>
+    {% if is_super_admin %}
+    <a href="#sec-master-create" class="side-link">Add Students / CSV</a>
+    <a href="#sec-staff-academics" class="side-link">Offices, Advisers &amp; Programs</a>
+    <a href="#sec-passwords" class="side-link">Password Reset</a>
+    {% endif %}
+    <a href="#sec-docs" class="side-link">Document Requests</a>
+    <a href="#sec-audit" class="side-link">Audit Log</a>
+  </aside>
+
+  <div class="portal-content">
+    {% if not is_active_term %}
+    <div class="archive-banner">
+      <strong>Archived Term ({{ term.name }}):</strong> Historical read-only view. Switch to the Active Term to issue OFFICIALLY ENROLLED approvals or modify records.
+    </div>
+    {% endif %}
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Students</div>
+        <div class="kpi-value">{{ kpis.total_students }}</div>
+        <div class="kpi-sub">{{ term.code }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Pending Clearance</div>
+        <div class="kpi-value">{{ kpis.pending_reviews }}</div>
+        <div class="kpi-sub">In Progress / Holds / Returns</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ready for Enrollment</div>
+        <div class="kpi-value">{{ kpis.ready_enrollment }}</div>
+        <div class="kpi-sub">8/8 Clearance Approved</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Officially Enrolled</div>
+        <div class="kpi-value">{{ kpis.officially_enrolled }}</div>
+        <div class="kpi-sub">OFFICIALLY ENROLLED</div>
+      </div>
+    </div>
+
+    <section id="sec-enrollment" class="wic-card">
+      <div class="card-header-row">
+        <div>
+          <h2>Student Clearance, COR, Tuition &amp; Enrollment Queue</h2>
+          <p class="card-sub">Approve OFFICIALLY ENROLLED status once 8/8 steps are cleared, edit CORs/tuition, or apply Admin overrides.</p>
+        </div>
+      </div>
+
+      <form method="GET" action="{{ url_for('admin.dashboard') }}" class="filter-bar">
+        <input type="hidden" name="term_id" value="{{ term.id }}" />
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Search Student ID or Name..." class="form-input" />
+        <select name="program" class="form-select">
+          <option value="">All Programs / Strands</option>
+          {% for p in programs %}
+          <option value="{{ p.code }}" {% if filters.program == p.code %}selected{% endif %}>{{ p.code }} ({{ p.level_group }})</option>
+          {% endfor %}
+        </select>
+        <select name="year_level" class="form-select">
+          <option value="">All Grade / Year Levels</option>
+          {% for yl in ['Grade 11', 'Grade 12', '1st Year', '2nd Year', '3rd Year', '4th Year'] %}
+          <option value="{{ yl }}" {% if filters.year_level == yl %}selected{% endif %}>{{ yl }}</option>
+          {% endfor %}
+        </select>
+        <select name="section" class="form-select">
+          <option value="">All Sections</option>
+          {% for sec in sections %}
+          <option value="{{ sec.name }}" {% if filters.section == sec.name %}selected{% endif %}>{{ sec.name }}</option>
+          {% endfor %}
+        </select>
+        <select name="status" class="form-select">
+          <option value="">All Enrollment Statuses</option>
+          {% for st in ['Pending Clearance', 'Ready for Enrollment', 'OFFICIALLY ENROLLED'] %}
+          <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-maroon btn-sm">Filter</button>
+        <a href="{{ url_for('admin.dashboard', term_id=term.id) }}" class="btn btn-neutral btn-sm">Reset</a>
+      </form>
+
+      <div class="table-responsive">
+        <table class="wic-table sticky-head">
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Program / Yr / Sec</th>
+              <th>Clearance</th>
+              <th>Tuition Bal</th>
+              <th>Enrollment Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if students %}
+              {% for s in students %}
+              <tr>
+                <td>
+                  <strong>{{ s.full_name }}</strong>
+                  <div class="muted-small">{{ s.username }} · Ref: {{ s.verification_code }}</div>
+                </td>
+                <td>
+                  <strong>{{ s.program_code }}</strong> · {{ s.year_level }}
+                  <div class="muted-small">Sec: {{ s.section_name }}</div>
+                </td>
+                <td>
+                  <strong>{{ s.approved_steps }} / 8</strong>
+                  <div class="muted-small">
+                    {% for st in steps_by_student.get(s.student_id, []) %}
+                      <span title="Step {{ st.step_number }} {{ st.office_title }}: {{ st.status }}" class="dot-ind dot-{{ st.status|lower|replace(' ', '-')|replace('/', '-') }}">{{ st.step_number }}</span>
+                    {% endfor %}
+                  </div>
+                </td>
+                <td>PHP {{ "{:,.2f}".format(s.balance or 0) }}</td>
+                <td>
+                  <span class="status-badge {% if s.enrollment_status == 'OFFICIALLY ENROLLED' %}status-enrolled{% elif s.enrollment_status == 'Ready for Enrollment' %}status-ready{% else %}status-pending{% endif %}">
+                    {{ s.enrollment_status }}
+                  </span>
+                </td>
+                <td class="actions-cell">
+                  {% if is_active_term and s.approved_steps == 8 and s.enrollment_status != 'OFFICIALLY ENROLLED' %}
+                  <form method="POST" action="{{ url_for('admin.confirm_official_enrollment', student_id=s.student_id) }}" class="inline-form" data-confirm="Mark {{ s.full_name }} ({{ s.username }}) as OFFICIALLY ENROLLED?">
+                    <button type="submit" class="btn btn-gold btn-xs">Approve OFFICIALLY ENROLLED</button>
+                  </form>
+                  {% endif %}
+                  <a href="{{ url_for('student.print_cor', student_id=s.student_id, term_id=term.id) }}" target="_blank" class="btn btn-neutral btn-xs">COR</a>
+                  <a href="{{ url_for('student.print_clearance', student_id=s.student_id, term_id=term.id) }}" target="_blank" class="btn btn-neutral btn-xs">Print</a>
+                  {% if is_active_term and is_super_admin %}
+                  <button
+                    type="button"
+                    class="btn btn-maroon-outline btn-xs"
+                    onclick="openOverrideModal({{ s.student_id }}, '{{ s.full_name|e }}')"
+                  >
+                    Override
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-neutral btn-xs"
+                    onclick="openAdminTuitionModal({{ s.student_id }}, '{{ s.full_name|e }}', {{ s.balance or 0 }})"
+                  >
+                    Tuition
+                  </button>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="6" class="empty-cell">No student records found.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-bottleneck" class="wic-card">
+      <h2>8-Step Clearance Queue Bottleneck Breakdown</h2>
+      <p class="card-sub">Pending/active items vs. approved counts across all 8 sequential WIC clearance offices.</p>
+      <div class="bottleneck-grid">
+        {% for b in bottleneck %}
+        <div class="bottleneck-card">
+          <div class="bn-step">Step {{ b.step_number }}</div>
+          <div class="bn-title">{{ b.title }}</div>
+          <div class="bn-metrics">
+            <span class="bn-pending">Active/Pending: <strong>{{ b.pending }}</strong></span>
+            <span class="bn-approved">Approved: <strong>{{ b.approved }}</strong></span>
+          </div>
+          <div class="bn-bar-bg">
+            {% set total_b = (b.pending + b.approved) if (b.pending + b.approved) > 0 else 1 %}
+            <div class="bn-bar-fill" style="width: {{ ((b.pending / total_b) * 100)|round(1) }}%;"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    {% if is_super_admin %}
+    <section id="sec-master-create" class="wic-card">
+      <h2>Master Student Creation &amp; CSV Bulk Import (Admin Only)</h2>
+      <div class="two-col-grid">
+        <form method="POST" action="{{ url_for('admin.create_student') }}" class="sub-panel">
+          <h3>Create Student Account</h3>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>Student ID Number</label>
+              <input type="text" name="username" class="form-input" placeholder="e.g., 2026-00999" required />
+            </div>
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" name="full_name" class="form-input" placeholder="Full Name" required />
+            </div>
+          </div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label>Program / Strand</label>
+              <select name="program_code" class="form-select" required>
+                {% for p in programs %}
+                <option value="{{ p.code }}">{{ p.code }} ({{ p.level_group }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Grade / Year Level</label>
+              <select name="year_level" class="form-select" required>
+                {% for yl in ['Grade 11', 'Grade 12', '1st Year', '2nd Year', '3rd Year', '4th Year'] %}
+                <option value="{{ yl }}">{{ yl }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Section</label>
+              <input type="text" name="section_name" class="form-input" placeholder="e.g., BSIS-4A" required />
+            </div>
+          </div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label>Initial Password</label>
+              <input type="text" name="password" value="Student@2026" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label>Initial Tuition Balance (PHP)</label>
+              <input type="number" step="0.01" min="0" name="initial_balance" value="20000" class="form-input" />
+            </div>
+            <div class="form-group">
+              <label>Initial COR Subject (Optional)</label>
+              <input type="text" name="default_subject" class="form-input" placeholder="e.g., Intro to Computing" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-maroon btn-sm">Create Student Account</button>
+        </form>
+
+        <form method="POST" action="{{ url_for('admin.import_students_csv') }}" enctype="multipart/form-data" class="sub-panel">
+          <h3>Bulk CSV Student Import</h3>
+          <p class="muted-small">CSV header columns: <code>student_id,full_name,program_code,year_level,section_name,password,initial_balance</code></p>
+          <div class="form-group">
+            <label>Select .CSV File</label>
+            <input type="file" name="csv_file" accept=".csv" class="form-input-file" required />
+          </div>
+          <button type="submit" class="btn btn-gold btn-sm">Import Students CSV</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="sec-staff-academics" class="wic-card">
+      <h2>Offices, Advisers &amp; Academic Structure (Admin Only)</h2>
+      <div class="two-col-grid">
+        <form method="POST" action="{{ url_for('admin.create_staff') }}" class="sub-panel">
+          <h3>Create Adviser / Office / Staff Account</h3>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>Username</label>
+              <input type="text" name="username" class="form-input" placeholder="e.g., adviser.bsit" required />
+            </div>
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" name="full_name" class="form-input" placeholder="Full Name & Title" required />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label>Role</label>
+              <select name="role" class="form-select">
+                <option value="adviser">Adviser / Subject Teacher</option>
+                <option value="office">Office / Cashier / Signatory</option>
+                <option value="registrar">Registrar</option>
+                <option value="admin">System Admin</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Clearance Signatory Office</label>
+              <select name="office_key" class="form-select">
+                {% for st in clearance_meta %}
+                <option value="{{ st.office_key }}">Step {{ st.step_number }}: {{ st.title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label>Program/Strand (Optional)</label>
+              <input type="text" name="program_code" class="form-input" placeholder="e.g., BSIS" />
+            </div>
+            <div class="form-group">
+              <label>Section (Optional)</label>
+              <input type="text" name="section_name" class="form-input" placeholder="e.g., BSIS-4A" />
+            </div>
+            <div class="form-group">
+              <label>Password</label>
+              <input type="text" name="password" value="Office@2026" class="form-input" required />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-maroon btn-sm">Create Staff Account</button>
+        </form>
+
+        <div class="sub-panel">
+          <h3>Add Program / Strand or Section</h3>
+          <form method="POST" action="{{ url_for('admin.create_program_or_section') }}" class="compact-block">
+            <input type="hidden" name="kind" value="program" />
+            <div class="form-row-3">
+              <select name="level_group" class="form-select-sm">
+                <option value="SHS">SHS</option>
+                <option value="College">College</option>
+              </select>
+              <input type="text" name="code" placeholder="Code (e.g., BSA)" class="form-input-sm" required />
+              <input type="text" name="name" placeholder="Full Name" class="form-input-sm" required />
+            </div>
+            <button type="submit" class="btn btn-neutral btn-xs mt-1">Add Program / Strand</button>
+          </form>
+
+          <hr class="modal-hr" />
+
+          <form method="POST" action="{{ url_for('admin.create_program_or_section') }}" class="compact-block">
+            <input type="hidden" name="kind" value="section" />
+            <div class="form-row-3">
+              <select name="program_id" class="form-select-sm">
+                {% for p in programs %}
+                <option value="{{ p.id }}">{{ p.code }}</option>
+                {% endfor %}
+              </select>
+              <select name="year_level" class="form-select-sm">
+                {% for yl in ['Grade 11', 'Grade 12', '1st Year', '2nd Year', '3rd Year', '4th Year'] %}
+                <option value="{{ yl }}">{{ yl }}</option>
+                {% endfor %}
+              </select>
+              <input type="text" name="section_name" placeholder="Section (e.g., BSIS-4B)" class="form-input-sm" required />
+            </div>
+            <button type="submit" class="btn btn-neutral btn-xs mt-1">Add Section</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section id="sec-passwords" class="wic-card">
+      <h2>Admin-Only Password Management &amp; Demo Reset</h2>
+      <div class="two-col-grid">
+        <form method="POST" action="{{ url_for('admin.reset_user_password') }}" class="sub-panel" data-confirm="Reset password for the selected user account?">
+          <h3>Change / Reset Any Account Password</h3>
+          <div class="form-group">
+            <label>Select Account (Student, Adviser, Office, Registrar, Admin)</label>
+            <select name="user_id" class="form-select" required>
+              {% for acc in all_accounts %}
+              <option value="{{ acc.id }}">[{{ acc.role|upper }}] {{ acc.full_name }} ({{ acc.username }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>New Password (min. 6 characters)</label>
+            <input type="text" name="new_password" class="form-input" placeholder="Enter new password" minlength="6" required />
+          </div>
+          <button type="submit" class="btn btn-maroon btn-sm">Update Password</button>
+        </form>
+
+        <div class="sub-panel danger-panel">
+          <h3>Demo Database Reset</h3>
+          <p class="muted-small">Restores clean WIC sample accounts, terms, CORs, ledgers, clearances, and audit logs for live capstone testing.</p>
+          <form method="POST" action="{{ url_for('admin.reset_demo_data') }}" data-confirm="WARNING: This will wipe current test changes and re-seed default WIC demo data. Continue?">
+            <button type="submit" class="btn btn-danger btn-sm">Reset Demo Data</button>
+          </form>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    <section id="sec-docs" class="wic-card">
+      <h2>Document Requests Management</h2>
+      <div class="table-responsive">
+        <table class="wic-table">
+          <thead>
+            <tr>
+              <th>Tracking Code</th>
+              <th>Student</th>
+              <th>Document</th>
+              <th>Copies</th>
+              <th>Purpose</th>
+              <th>Status</th>
+              <th>Update</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if doc_requests %}
+              {% for dr in doc_requests %}
+              <tr>
+                <td><strong>{{ dr.tracking_code }}</strong></td>
+                <td>{{ dr.full_name }} <div class="muted-small">{{ dr.username }} · {{ dr.section_name }}</div></td>
+                <td>{{ dr.document_type }}</td>
+                <td>{{ dr.copies }}</td>
+                <td>{{ dr.purpose }}</td>
+                <td><span class="status-badge s-{{ dr.status|lower|replace(' ', '-')|replace('/', '-') }}">{{ dr.status }}</span></td>
+                <td>
+                  {% if is_active_term %}
+                  <form method="POST" action="{{ url_for('office.update_document_request', req_id=dr.id) }}" class="inline-update-form">
+                    <select name="status" class="form-select-sm">
+                      {% for st in ['Pending', 'Processing', 'Ready for Release / Pickup', 'Completed', 'Returned / Remarks'] %}
+                      <option value="{{ st }}" {% if dr.status == st %}selected{% endif %}>{{ st }}</option>
+                      {% endfor %}
+                    </select>
+                    <input type="text" name="remarks" value="{{ dr.remarks or '' }}" placeholder="Remarks / claim info" class="form-input-sm" />
+                    <button type="submit" class="btn btn-maroon btn-xs">Update</button>
+                  </form>
+                  {% else %}
+                  <span>{{ dr.remarks or '-' }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr><td colspan="7" class="empty-cell">No document requests found.</td></tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-audit" class="wic-card">
+      <h2>System Audit &amp; Activity Log</h2>
+      <div class="table-responsive">
+        <table class="wic-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Actor</th>
+              <th>Role</th>
+              <th>Action</th>
+              <th>Target</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for log in audit_logs %}
+            <tr>
+              <td>{{ log.created_at }}</td>
+              <td><strong>{{ log.actor_name }}</strong> <div class="muted-small">{{ log.actor_username }}</div></td>
+              <td><span class="badge-mini">{{ log.actor_role }}</span></td>
+              <td><strong>{{ log.action }}</strong></td>
+              <td>{{ log.target_info }}</td>
+              <td>{{ log.details }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="wic-modal-backdrop" id="overrideModal" aria-hidden="true">
+  <div class="wic-modal">
+    <div class="modal-head">
+      <h3 id="overrideModalTitle">Administrative Clearance Override</h3>
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+    </div>
+    <form method="POST" id="overrideForm" data-confirm="Apply this administrative clearance override? It will be recorded in the audit log.">
+      <input type="hidden" name="term_id" value="{{ term.id }}" />
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Justification / Override Reason (Required)</label>
+          <textarea name="override_reason" rows="3" class="form-input" placeholder="Specify administrative reason for overriding remaining steps..." required></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-neutral btn-sm" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-maroon btn-sm">Apply Override</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="wic-modal-backdrop" id="adminTuitionModal" aria-hidden="true">
+  <div class="wic-modal">
+    <div class="modal-head">
+      <h3 id="adminTuitionTitle">Adjust Student Tuition Balance</h3>
+      <button type="button" class="modal-close" data-close-modal>&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('office.update_tuition') }}">
+      <input type="hidden" name="term_id" value="{{ term.id }}" />
+      <input type="hidden" name="student_id" id="adminTuitionStudentId" />
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Entry Type</label>
+          <select name="entry_type" class="form-select">
+            <option value="Payment">Payment</option>
+            <option value="Assessment">Assessment</option>
+            <option value="Scholarship">Scholarship</option>
+            <option value="Adjustment">Adjustment</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Amount (PHP)</label>
+          <input type="number" step="0.01" min="0.01" name="amount" class="form-input" required />
+        </div>
+        <div class="form-group">
+          <label>Reference No.</label>
+          <input type="text" name="reference_no" class="form-input" placeholder="e.g., ADM-ADJ-2026" required />
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <input type="text" name="description" class="form-input" placeholder="Administrative tuition update" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-neutral btn-sm" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-maroon btn-sm">Save Tuition Update</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function openOverrideModal(studentId, studentName) {
+    document.getElementById("overrideForm").action = "/admin/clearance/override/" + studentId;
+    document.getElementById("overrideModalTitle").textContent = "Admin Override — " + studentName;
+    window.WICPortal.openModal("overrideModal");
+  }
+  function openAdminTuitionModal(studentId, studentName, bal) {
+    document.getElementById("adminTuitionTitle").textContent = "Tuition — " + studentName + " (Bal: PHP " + Number(bal).toFixed(2) + ")";
+    document.getElementById("adminTuitionStudentId").value = studentId;
+    window.WICPortal.openModal("adminTuitionModal");
+  }
+</script>
+{% endblock %}
